@@ -679,6 +679,7 @@ function InteractiveScene({
   showGlimmer,
   layerOpacity,
   uniformLayerColor,
+  showObjectThumbnail,
   selectedId,
   setSelectedId,
   layers,
@@ -691,6 +692,7 @@ function InteractiveScene({
   showGlimmer: boolean
   layerOpacity: number
   uniformLayerColor: boolean
+  showObjectThumbnail: boolean
   selectedId: string | null
   setSelectedId: (id: string | null) => void
   layers: Layer[]
@@ -833,19 +835,21 @@ function InteractiveScene({
           >
             {/* Content wrapper — carries the layer's own opacity, independent of the border below */}
             <div style={{ width: '100%', height: '100%', opacity: layerOpacity }}>
-              <img
-                src={layer.src}
-                alt={layer.id}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  pointerEvents: 'none',
-                  display: 'block',
-                  transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-                }}
-                draggable={false}
-              />
+              {showObjectThumbnail && (
+                <img
+                  src={layer.src}
+                  alt={layer.id}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    pointerEvents: 'none',
+                    display: 'block',
+                    transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
+                  }}
+                  draggable={false}
+                />
+              )}
               {/* Glimmer sweep — hidden when any layer is selected, deleted, or disabled in prototype settings */}
               {showGlimmer && !selectedId && !layer.deleted && (
                 <div
@@ -993,6 +997,7 @@ function LeftSidebar({
   setLayers,
   openContextMenu,
   sceneStage,
+  showObjectThumbnail,
 }: {
   selectedId: string | null
   onSelectLayer: (id: string) => void
@@ -1000,6 +1005,7 @@ function LeftSidebar({
   setLayers: React.Dispatch<React.SetStateAction<Layer[]>>
   openContextMenu: (layerId: string, e: React.MouseEvent) => void
   sceneStage: 'empty' | 'loading' | 'result'
+  showObjectThumbnail: boolean
 }) {
   return (
     <div
@@ -1063,7 +1069,7 @@ function LeftSidebar({
                     }}
                   >
                     <div style={{ width: 24, height: 24, borderRadius: 8, overflow: 'hidden', background: '#40404a', flexShrink: 0, opacity: isDeleted ? 0.4 : 1 }}>
-                      <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                      {showObjectThumbnail && <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
                     </div>
                     <span style={{ flex: 1, fontSize: 12, color: isDeleted ? 'rgba(255,255,255,0.3)' : isSelected ? 'white' : 'rgba(255,255,255,0.45)', fontFamily: 'Saans, sans-serif' }}>{label}</span>
                     {isDeleted && (
@@ -1450,6 +1456,8 @@ function PrototypeSettingsPanel({
   onChangeLayerOpacity,
   uniformLayerColor,
   onToggleUniformLayerColor,
+  showObjectThumbnail,
+  onToggleShowObjectThumbnail,
 }: {
   showOriginalBox: boolean
   onToggleShowOriginalBox: (value: boolean) => void
@@ -1461,6 +1469,8 @@ function PrototypeSettingsPanel({
   onChangeLayerOpacity: (value: number) => void
   uniformLayerColor: boolean
   onToggleUniformLayerColor: (value: boolean) => void
+  showObjectThumbnail: boolean
+  onToggleShowObjectThumbnail: (value: boolean) => void
 }) {
   const [collapsed, setCollapsed] = useState(false)
   return (
@@ -1542,6 +1552,12 @@ function PrototypeSettingsPanel({
             </span>
             <Switch checked={uniformLayerColor} onChange={onToggleUniformLayerColor} />
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', fontFamily: 'Saans, sans-serif' }}>
+              Show object thumbnail
+            </span>
+            <Switch checked={showObjectThumbnail} onChange={onToggleShowObjectThumbnail} />
+          </div>
         </div>
       )}
     </div>
@@ -1559,6 +1575,8 @@ function MainCanvas({
   closeContextMenu,
   sceneStage,
   setSceneStage,
+  showObjectThumbnail,
+  setShowObjectThumbnail,
 }: {
   selectedId: string | null
   setSelectedId: (id: string | null) => void
@@ -1568,6 +1586,8 @@ function MainCanvas({
   closeContextMenu: () => void
   sceneStage: 'empty' | 'loading' | 'result'
   setSceneStage: (stage: 'empty' | 'loading' | 'result') => void
+  showObjectThumbnail: boolean
+  setShowObjectThumbnail: (value: boolean) => void
 }) {
   const [showOriginalBox, setShowOriginalBox] = useState(true)
   const [showGlimmer, setShowGlimmer] = useState(true)
@@ -1614,6 +1634,7 @@ function MainCanvas({
                 showGlimmer={showGlimmer}
                 layerOpacity={layerOpacity}
                 uniformLayerColor={uniformLayerColor}
+                showObjectThumbnail={showObjectThumbnail}
                 selectedId={selectedId}
                 setSelectedId={setSelectedId}
                 layers={layers}
@@ -1688,6 +1709,8 @@ function MainCanvas({
         onChangeLayerOpacity={setLayerOpacity}
         uniformLayerColor={uniformLayerColor}
         onToggleUniformLayerColor={setUniformLayerColor}
+        showObjectThumbnail={showObjectThumbnail}
+        onToggleShowObjectThumbnail={setShowObjectThumbnail}
       />
     </div>
   )
@@ -1700,6 +1723,7 @@ export default function App() {
   const [layers, setLayers] = useState<Layer[]>(INITIAL_LAYERS)
   const [contextMenu, setContextMenu] = useState<{ layerId: string; x: number; y: number } | null>(null)
   const [sceneStage, setSceneStage] = useState<'empty' | 'loading' | 'result'>('empty')
+  const [showObjectThumbnail, setShowObjectThumbnail] = useState(true)
   const duplicateCounterRef = useRef(0)
 
   const openContextMenu = useCallback((layerId: string, e: React.MouseEvent) => {
@@ -1785,6 +1809,7 @@ export default function App() {
           setLayers={setLayers}
           openContextMenu={openContextMenu}
           sceneStage={sceneStage}
+          showObjectThumbnail={showObjectThumbnail}
         />
         <MainCanvas
           selectedId={selectedId}
@@ -1795,6 +1820,8 @@ export default function App() {
           closeContextMenu={closeContextMenu}
           sceneStage={sceneStage}
           setSceneStage={setSceneStage}
+          showObjectThumbnail={showObjectThumbnail}
+          setShowObjectThumbnail={setShowObjectThumbnail}
         />
         <RightSidebar />
       </div>
