@@ -41,6 +41,8 @@ type DragState = {
   startCX: number
   startCY: number
   startRot: number
+  startW: number
+  startH: number
   // fixed point in world space (opposite corner, for resize)
   fixedX: number
   fixedY: number
@@ -126,33 +128,35 @@ function applyDrag(layers: Layer[], drag: DragState, px: number, py: number): La
       return { ...layer, rot: startRot + dAngle }
     }
 
-    // Resize: mouse position is the new "moving" corner, anchored at the opposite corner
-    const { fixedX, fixedY } = drag
+    // Resize: mouse position is the new "moving" corner, anchored at the opposite corner.
+    // Aspect ratio is locked by default — the raw (nw, nh) delta is projected onto the
+    // (startW, startH) diagonal to find the closest same-ratio size.
+    const { fixedX, fixedY, startW, startH } = drag
+    const lockedSize = (nw: number, nh: number) => {
+      const s = (nw * startW + nh * startH) / (startW * startW + startH * startH)
+      return { newW: Math.max(MIN_SIZE, startW * s), newH: Math.max(MIN_SIZE, startH * s) }
+    }
     if (handle === 'br') {
       const { lx: nw, ly: nh } = worldDeltaToLocal(px - fixedX, py - fixedY, startRot)
-      const newW = Math.max(MIN_SIZE, nw)
-      const newH = Math.max(MIN_SIZE, nh)
+      const { newW, newH } = lockedSize(nw, nh)
       const { cx, cy } = centerFromFixed(fixedX, fixedY, { lx: newW / 2, ly: newH / 2 }, startRot)
       return { ...layer, cx, cy, w: newW, h: newH }
     }
     if (handle === 'tl') {
       const { lx: nw, ly: nh } = worldDeltaToLocal(fixedX - px, fixedY - py, startRot)
-      const newW = Math.max(MIN_SIZE, nw)
-      const newH = Math.max(MIN_SIZE, nh)
+      const { newW, newH } = lockedSize(nw, nh)
       const { cx, cy } = centerFromFixed(fixedX, fixedY, { lx: -newW / 2, ly: -newH / 2 }, startRot)
       return { ...layer, cx, cy, w: newW, h: newH }
     }
     if (handle === 'tr') {
       const local = worldDeltaToLocal(px - fixedX, py - fixedY, startRot)
-      const newW = Math.max(MIN_SIZE, local.lx)
-      const newH = Math.max(MIN_SIZE, -local.ly)
+      const { newW, newH } = lockedSize(local.lx, -local.ly)
       const { cx, cy } = centerFromFixed(fixedX, fixedY, { lx: newW / 2, ly: -newH / 2 }, startRot)
       return { ...layer, cx, cy, w: newW, h: newH }
     }
     if (handle === 'bl') {
       const local = worldDeltaToLocal(fixedX - px, fixedY - py, startRot)
-      const newW = Math.max(MIN_SIZE, local.lx)
-      const newH = Math.max(MIN_SIZE, -local.ly)
+      const { newW, newH } = lockedSize(local.lx, -local.ly)
       const { cx, cy } = centerFromFixed(fixedX, fixedY, { lx: -newW / 2, ly: newH / 2 }, startRot)
       return { ...layer, cx, cy, w: newW, h: newH }
     }
@@ -177,6 +181,21 @@ const ORIGINAL_LAYERS_BY_ID: Record<string, Layer> = Object.fromEntries(INITIAL_
 
 // The app's existing accent blue, reused when the prototype's "uniform layer color" setting is on
 const UNIFORM_LAYER_COLOR = '#4570FF'
+
+// Any layer moved/resized/rotated/flipped/hidden from its original, or any duplicate added
+function hasSceneChanged(layers: Layer[]) {
+  return layers.some((layer) => {
+    if (layer.originalId !== layer.id) return true
+    const original = ORIGINAL_LAYERS_BY_ID[layer.originalId]
+    if (!original) return false
+    return (
+      layer.deleted !== original.deleted ||
+      layer.flipX !== original.flipX ||
+      layer.flipY !== original.flipY ||
+      hasLayerMoved(layer, original)
+    )
+  })
+}
 
 const CURSOR_MAP: Record<HandleType, string> = {
   move: 'grab',
@@ -716,6 +735,8 @@ function InteractiveScene({
       startCX: layer.cx,
       startCY: layer.cy,
       startRot: layer.rot,
+      startW: layer.w,
+      startH: layer.h,
       fixedX,
       fixedY,
     }
@@ -1123,7 +1144,15 @@ const TASKS = [
   { label: 'Models', iconPath: svgPaths.p379000, w: 21, h: 19.5, vb: '0 0 21 19.5003' },
   { label: 'Combo', iconPath: svgPaths.pac99580, w: 21.59, h: 21.52, vb: '0 0 21.5897 21.5233' },
   { label: 'Variation', iconPath: svgPaths.p3cfc6b80, w: 22.59, h: 17.24, vb: '0 0 22.5913 17.238' },
-  { label: 'Edit objects', iconPath: svgPaths.p3cfc6b80, w: 22.59, h: 17.24, vb: '0 0 22.5913 17.238', active: true },
+  {
+    label: 'Edit objects',
+    iconPath:
+      'M9.97558 1.8545C11.2013 1.04899 12.7987 1.04899 14.0244 1.8545L21.9834 7.08497C23.0055 7.757 23.0055 9.24301 21.9834 9.91505L18.8105 12L21.9834 14.085C23.0055 14.757 23.0055 16.243 21.9834 16.915L14.0244 22.1455C12.7987 22.951 11.2013 22.951 9.97558 22.1455L2.0166 16.915C0.994468 16.243 0.994467 14.757 2.0166 14.085L5.18847 12L2.0166 9.91505C0.994468 9.24301 0.994468 7.757 2.0166 7.08497L9.97558 1.8545ZM14.0244 15.1455C12.7987 15.951 11.2013 15.951 9.97558 15.1455L6.55371 12.8975L2.84082 15.3379C2.71986 15.4174 2.71986 15.5826 2.84082 15.6621L10.7998 20.8926C11.5253 21.3693 12.4747 21.3693 13.2002 20.8926L21.1592 15.6621C21.2801 15.5826 21.2801 15.4174 21.1592 15.3379L17.4453 12.8975L14.0244 15.1455ZM13.2002 3.10743C12.4747 2.63073 11.5253 2.63073 10.7998 3.10743L2.84082 8.3379C2.71986 8.41739 2.71986 8.58263 2.84082 8.66212L10.7998 13.8926C11.5253 14.3693 12.4747 14.3693 13.2002 13.8926L21.1592 8.66212C21.2801 8.58263 21.2801 8.41739 21.1592 8.3379L13.2002 3.10743Z',
+    w: 24,
+    h: 24,
+    vb: '0 0 24 24',
+    active: true,
+  },
   { label: 'Blend', iconPath: svgPaths.p257d3280, w: 23.5, h: 23.5, vb: '0 0 23.5 23.5' },
   { label: 'Angle', iconPath: svgPaths.p2b4b0270, w: 19.5, h: 21.5, vb: '0 0 19.5 21.5004' },
   { label: 'Light', iconPath: svgPaths.p3a1e9a80, w: 16.5, h: 21.5, vb: '0 0 16.5 21.5' },
@@ -1185,7 +1214,51 @@ function TaskBarPanel() {
 
 // ─── Generation settings panel ────────────────────────────────────────────────
 
-function GenerationSettingsPanel() {
+function ApplyTooltip({ anchor }: { anchor: { x: number; y: number } }) {
+  return createPortal(
+    <div
+      style={{
+        position: 'fixed',
+        left: anchor.x,
+        top: anchor.y,
+        transform: 'translate(-50%, -100%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        pointerEvents: 'none',
+        zIndex: 1000,
+      }}
+    >
+      <div style={{ background: '#50505d', borderRadius: 6, padding: '4px 8px' }}>
+        <p
+          style={{
+            margin: 0,
+            fontFamily: 'Saans, sans-serif',
+            fontSize: 14,
+            lineHeight: 1.4,
+            letterSpacing: '-0.14px',
+            color: 'white',
+            textAlign: 'center',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Move, resize or rotate at least
+          <br />
+          one object before applying
+        </p>
+      </div>
+      <svg width="16" height="7.17157" viewBox="0 0 16 7.17157" fill="none">
+        <path d="M0 0H8H16L9.41421 6.58579C8.63316 7.36684 7.36683 7.36683 6.58579 6.58579L0 0Z" fill="#50505D" />
+      </svg>
+    </div>,
+    document.body
+  )
+}
+
+function GenerationSettingsPanel({ layers }: { layers: Layer[] }) {
+  const hasChanges = hasSceneChanged(layers)
+  const [tooltipAnchor, setTooltipAnchor] = useState<{ x: number; y: number } | null>(null)
+  const applyWrapRef = useRef<HTMLDivElement>(null)
   return (
     <div
       style={{
@@ -1251,9 +1324,23 @@ function GenerationSettingsPanel() {
               </svg>
             </button>
           </div>
-          <button style={{ height: 40, padding: '0 24px', borderRadius: 100, background: '#4570FF', border: 'none', cursor: 'pointer' }}>
-            <span style={{ color: 'white', fontFamily: 'Saans, sans-serif', fontSize: 16, fontWeight: 600, letterSpacing: '-0.16px' }}>Apply</span>
-          </button>
+          <div
+            ref={applyWrapRef}
+            style={{ position: 'relative' }}
+            onMouseEnter={() => {
+              if (hasChanges) return
+              const rect = applyWrapRef.current?.getBoundingClientRect()
+              if (rect) setTooltipAnchor({ x: rect.left + rect.width / 2, y: rect.top - 8 })
+            }}
+            onMouseLeave={() => setTooltipAnchor(null)}
+          >
+            {!hasChanges && tooltipAnchor && <ApplyTooltip anchor={tooltipAnchor} />}
+            <button
+              style={{ height: 40, padding: '0 24px', borderRadius: 100, background: '#4570FF', border: 'none', cursor: hasChanges ? 'pointer' : 'not-allowed' }}
+            >
+              <span style={{ color: 'white', fontFamily: 'Saans, sans-serif', fontSize: 16, fontWeight: 600, letterSpacing: '-0.16px' }}>Apply</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1537,7 +1624,28 @@ function MainCanvas({
             )}
 
             {/* Bottom row */}
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between">
+              {sceneStage === 'result' ? (
+                <button
+                  onClick={() => setSceneStage('loading')}
+                  style={{
+                    height: 32,
+                    padding: '0 12px',
+                    borderRadius: 8,
+                    background: '#26262c',
+                    border: '1px solid #40404a',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0px 1px 1px rgba(0,0,0,0.03), 0px 1px 3px rgba(0,0,0,0.02), 0px 2px 2px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <span style={{ fontSize: 14, color: 'white', fontFamily: 'Saans, sans-serif', letterSpacing: '-0.14px' }}>Re-detect objects</span>
+                </button>
+              ) : (
+                <div />
+              )}
               <button style={{ width: 32, height: 32, borderRadius: 8, background: '#26262c', border: '1px solid #40404a', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <svg width="2" height="10" viewBox="0 0 2 10" fill="none">
                   <path d={svgPaths.p1a158f00} fill="white" />
@@ -1548,7 +1656,7 @@ function MainCanvas({
         </div>
 
         {/* Settings panel — inline, top-aligned; only relevant once objects have been found */}
-        {sceneStage === 'result' && <GenerationSettingsPanel />}
+        {sceneStage === 'result' && <GenerationSettingsPanel layers={layers} />}
       </div>
 
       {/* Floating zoom control */}
