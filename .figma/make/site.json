@@ -1,0 +1,10 @@
+{
+  "description": "Easily edit and manipulate image layers within a defined scene, allowing users to move, resize, and rotate elements for enhanced visual design.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
