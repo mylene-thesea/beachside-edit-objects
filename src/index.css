@@ -14,9 +14,9 @@
 
 @keyframes glimmer {
   0%   { transform: translateX(-140%); opacity: 0; }
-  15%  { opacity: 1; }
+  2%   { opacity: 1; }
   50%  { opacity: 1; }
-  85%  { opacity: 0; }
+  98%  { opacity: 0; }
   100% { transform: translateX(140%); opacity: 0; }
 }
 

@@ -399,6 +399,24 @@ function FlipVerticalIcon() {
   )
 }
 
+function BringToFrontIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <rect x="4" y="4" width="12" height="12" rx="2" stroke="white" strokeOpacity="0.4" strokeWidth="1.5" />
+      <rect x="8" y="8" width="12" height="12" rx="2" fill="#26262c" stroke="white" strokeWidth="1.5" />
+    </svg>
+  )
+}
+
+function SendToBackIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <rect x="8" y="8" width="12" height="12" rx="2" stroke="white" strokeOpacity="0.4" strokeWidth="1.5" />
+      <rect x="4" y="4" width="12" height="12" rx="2" fill="#26262c" stroke="white" strokeWidth="1.5" />
+    </svg>
+  )
+}
+
 const CONTEXT_MENU_W = 208
 
 function LayersIcon({ color = 'white' }: { color?: string }) {
@@ -422,6 +440,8 @@ function LayerContextMenu({
   onDuplicateObject,
   onSplit,
   onResetObject,
+  onBringToFront,
+  onSendToBack,
   onFlipHorizontal,
   onFlipVertical,
   onDeleteLayer,
@@ -437,6 +457,8 @@ function LayerContextMenu({
   onDuplicateObject: () => void
   onSplit: () => void
   onResetObject: () => void
+  onBringToFront: () => void
+  onSendToBack: () => void
   onFlipHorizontal: () => void
   onFlipVertical: () => void
   onDeleteLayer: () => void
@@ -481,6 +503,9 @@ function LayerContextMenu({
           <MenuItem label="Split into layers" subtext="Takes a few minutes" icon={<LayersIcon />} onClick={act(canSplit ? onSplit : undefined)} />
           <MenuDivider />
           <MenuItem label="Reset layer" onClick={act(onResetObject)} />
+          <MenuDivider />
+          <MenuItem label="Bring to front" icon={<BringToFrontIcon />} onClick={act(onBringToFront)} />
+          <MenuItem label="Send to back" icon={<SendToBackIcon />} onClick={act(onSendToBack)} />
           <MenuDivider />
           <MenuItem label="Flip horizontal" icon={<FlipHorizontalIcon />} onClick={act(onFlipHorizontal)} />
           <MenuItem label="Flip vertical" icon={<FlipVerticalIcon />} onClick={act(onFlipVertical)} />
@@ -665,7 +690,7 @@ function InteractiveScene({
                 draggable={false}
               />
               {/* Glimmer sweep — only while this layer is actively splitting */}
-              {isLoadingLayer && <div className="layer-glimmer-sweep" style={{ animationDuration: '2.8s' }} />}
+              {isLoadingLayer && <div className="layer-glimmer-sweep" style={{ animationDuration: '1.8s' }} />}
               {/* Border — every layer flashes "selected" right after the split finishes, until the
                   user actually selects one; after that only the truly selected layer shows an outline. */}
               {justSplit && !isSelected && (
@@ -1309,6 +1334,22 @@ export default function App() {
     })
   }, [resetLayerFields, layers])
 
+  const onBringToFront = useCallback((layerId: string) => {
+    setLayers((prev) => {
+      const layer = prev.find((l) => l.id === layerId)
+      if (!layer) return prev
+      return [...prev.filter((l) => l.id !== layerId), layer]
+    })
+  }, [])
+
+  const onSendToBack = useCallback((layerId: string) => {
+    setLayers((prev) => {
+      const layer = prev.find((l) => l.id === layerId)
+      if (!layer) return prev
+      return [layer, ...prev.filter((l) => l.id !== layerId)]
+    })
+  }, [])
+
   const onFlipHorizontal = useCallback((layerId: string) => {
     setLayers((prev) => prev.map((l) => (l.id === layerId ? { ...l, flipX: !l.flipX } : l)))
   }, [])
@@ -1397,6 +1438,8 @@ export default function App() {
           onDuplicateObject={() => onDuplicateObject(contextMenu.layerId)}
           onSplit={() => setSceneStage('loading')}
           onResetObject={() => onResetObject(contextMenu.layerId)}
+          onBringToFront={() => onBringToFront(contextMenu.layerId)}
+          onSendToBack={() => onSendToBack(contextMenu.layerId)}
           onFlipHorizontal={() => onFlipHorizontal(contextMenu.layerId)}
           onFlipVertical={() => onFlipVertical(contextMenu.layerId)}
           onDeleteLayer={() => onDeleteLayer(contextMenu.layerId)}
