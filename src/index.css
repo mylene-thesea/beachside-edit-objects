@@ -13,11 +13,9 @@
 }
 
 @keyframes glimmer {
-  0%   { transform: translateX(-140%); opacity: 0; }
-  2%   { opacity: 1; }
+  0%   { transform: translateX(-140%); opacity: 1; }
   50%  { opacity: 1; }
-  98%  { opacity: 0; }
-  100% { transform: translateX(140%); opacity: 0; }
+  100% { transform: translateX(140%); opacity: 1; }
 }
 
 .layer-glimmer::after {
@@ -32,8 +30,8 @@
 .layer-glimmer-sweep {
   position: absolute;
   top: 0;
-  left: -30%;
-  width: 60%;
+  left: -50%;
+  width: 100%;
   height: 100%;
   background: linear-gradient(
     90deg,

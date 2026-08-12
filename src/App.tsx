@@ -29,6 +29,7 @@ type Layer = {
   flipX: boolean
   flipY: boolean
   deleted: boolean
+  locked: boolean
   originalId: string // key into the original-layers lookup this instance is compared against — shared by every duplicate of the same source
 }
 
@@ -191,18 +192,23 @@ const SCENE_H = 600
 
 // Before the split: the whole photo is itself a single movable/resizable layer.
 const ORIGINAL_STAGE_LAYERS: Layer[] = [
-  { id: 'original-image', src: imgOriginalImage, cx: 375.66, cy: 300.051, w: 1075.681, h: 599.899, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'original-image' },
+  { id: 'original-image', src: imgOriginalImage, cx: 375.66, cy: 300.051, w: 1075.681, h: 599.899, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'original-image' },
 ]
 
 // After the split: every piece of the photo — including what used to be the flat background — is
 // its own movable/resizable layer, from the Figma "layered" group.
 const RESULT_STAGE_LAYERS: Layer[] = [
-  { id: 'background', src: imgLayerSplitBackground, cx: 374, cy: 300, w: 1076, h: 600, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'background' },
-  { id: 'box', src: imgLayerSplitBox, cx: 318, cy: 327.25, w: 865, h: 480.5, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'box' },
-  { id: 'lipstick', src: imgLipstick, cx: 192.778, cy: 357.493, w: 311.557, h: 76.986, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'lipstick' },
-  { id: 'cream', src: imgFoundation, cx: 467.298, cy: 368.387, w: 168.596, h: 397.774, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'cream' },
-  { id: 'cap', src: imgLipstickcap, cx: 274.475, cy: 521.261, w: 189.949, h: 83.522, rot: 0, flipX: false, flipY: false, deleted: false, originalId: 'cap' },
+  { id: 'background', src: imgLayerSplitBackground, cx: 374, cy: 300, w: 1076, h: 600, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'background' },
+  { id: 'box', src: imgLayerSplitBox, cx: 318, cy: 327.25, w: 865, h: 480.5, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'box' },
+  { id: 'lipstick', src: imgLipstick, cx: 192.778, cy: 357.493, w: 311.557, h: 76.986, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'lipstick' },
+  { id: 'cream', src: imgFoundation, cx: 467.298, cy: 368.387, w: 168.596, h: 397.774, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'cream' },
+  { id: 'cap', src: imgLipstickcap, cx: 274.475, cy: 521.261, w: 189.949, h: 83.522, rot: 0, flipX: false, flipY: false, deleted: false, locked: false, originalId: 'cap' },
 ]
+
+// Layers with no real alpha transparency (a flat JPEG, an RGB-only background plate) — masking the
+// glimmer sweep to these would fall back to CSS mask's luminance mode and punch holes wherever the
+// photo is dark, so their sweep just fills the whole box instead.
+const OPAQUE_LAYER_IDS = new Set(['original-image', 'background'])
 
 // Fixed at load; never mutated. Every duplicate shares its source's entry via Layer.originalId.
 const ORIGINAL_LAYERS_BY_ID: Record<string, Layer> = Object.fromEntries(
@@ -402,8 +408,10 @@ function FlipVerticalIcon() {
 function BringToFrontIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-      <rect x="4" y="4" width="12" height="12" rx="2" stroke="white" strokeOpacity="0.4" strokeWidth="1.5" />
-      <rect x="8" y="8" width="12" height="12" rx="2" fill="#26262c" stroke="white" strokeWidth="1.5" />
+      <path
+        d="M12 2.25C14.0711 2.25 15.75 3.92893 15.75 6V8.25H18.2305C20.1741 8.25 21.75 9.82591 21.75 11.7695V18.2305C21.75 20.1741 20.1741 21.75 18.2305 21.75H11.7695C9.82591 21.75 8.25 20.1741 8.25 18.2305V15.75H6C3.92893 15.75 2.25 14.0711 2.25 12V6C2.25 3.92893 3.92893 2.25 6 2.25H12ZM15.75 12C15.75 14.0711 14.0711 15.75 12 15.75H9.75V18.2305C9.75 19.3457 10.6543 20.25 11.7695 20.25H18.2305C19.3457 20.25 20.25 19.3457 20.25 18.2305V11.7695C20.25 10.6543 19.3457 9.75 18.2305 9.75H15.75V12Z"
+        fill="white"
+      />
     </svg>
   )
 }
@@ -411,8 +419,35 @@ function BringToFrontIcon() {
 function SendToBackIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-      <rect x="8" y="8" width="12" height="12" rx="2" stroke="white" strokeOpacity="0.4" strokeWidth="1.5" />
-      <rect x="4" y="4" width="12" height="12" rx="2" fill="#26262c" stroke="white" strokeWidth="1.5" />
+      <path
+        d="M12 2.25C14.0711 2.25 15.75 3.92893 15.75 6V8.25H18.2305C20.1741 8.25 21.75 9.82591 21.75 11.7695V18.2305C21.75 20.1741 20.1741 21.75 18.2305 21.75H11.7695C9.82591 21.75 8.25 20.1741 8.25 18.2305V15.75H6C3.92893 15.75 2.25 14.0711 2.25 12V6C2.25 3.92893 3.92893 2.25 6 2.25H12ZM6 3.75C4.75736 3.75 3.75 4.75736 3.75 6V12C3.75 13.2426 4.75736 14.25 6 14.25H12C13.2426 14.25 14.25 13.2426 14.25 12V6C14.25 4.75736 13.2426 3.75 12 3.75H6Z"
+        fill="white"
+      />
+    </svg>
+  )
+}
+
+function AddToProductAssetIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <path
+        d="M15.3343 0.00683595C16.2988 0.0750169 17.1633 0.647187 17.6 1.52051L20.4623 7.24513C20.9505 8.22215 20.8147 9.39621 20.1156 10.2354L12.4886 19.3867C11.3893 20.7056 9.36345 20.7054 8.264 19.3867L0.637033 10.2354C-0.0623002 9.39615 -0.198014 8.22226 0.290353 7.24513L3.15266 1.52051C3.61852 0.588953 4.57107 0 5.61263 0H15.14L15.3343 0.00683595ZM9.12728 18.0791L5.8597 9.50001H1.97786L9.12728 18.0791ZM11.6244 18.0791L18.7748 9.50001H14.8929L11.6244 18.0791ZM10.3763 17.1426L13.2874 9.50001H7.46517L10.3763 17.1426ZM5.61263 1.5C5.13923 1.5 4.70623 1.76803 4.49446 2.19141L1.63215 7.91505C1.61845 7.94246 1.60853 7.97197 1.597 8.00001H5.91243L9.16244 1.5H5.61263ZM7.59017 8.00001H13.1624L10.3763 2.42676L7.59017 8.00001ZM14.8402 8.00001H19.1556C19.1441 7.97198 19.1341 7.94246 19.1205 7.91505L16.2582 2.19141C16.073 1.82108 15.7184 1.56988 15.3158 1.5127L15.14 1.5H11.5902L14.8402 8.00001Z"
+        fill="white"
+        transform="translate(1.62 2)"
+      />
+    </svg>
+  )
+}
+
+function InsertNewImageIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <path
+        d="M9 1.5H3.75C2.50736 1.5 1.5 2.50736 1.5 3.75V8.43652L4.49902 5.4375L13.0293 13.9678L12.9971 14H16.25C17.4925 14 18.4998 12.9925 18.5 11.75V7H20V11.75C19.9998 13.8209 18.321 15.5 16.25 15.5H3.75C1.67903 15.5 0.00015785 13.8209 0 11.75V3.75C1.28853e-07 1.67893 1.67893 0 3.75 0H9V1.5ZM1.5293 10.5283L1.5 10.499V11.75C1.50016 12.9925 2.50746 14 3.75 14H10.9404L4.49902 7.55859L1.5293 10.5283Z"
+        fill="white"
+        transform="translate(2 5)"
+      />
+      <path d="M18.7451 5.24512H22V6.74512H18.7451V10H17.2451V6.74512H14V5.24512H17.2451V2H18.7451V5.24512Z" fill="white" />
     </svg>
   )
 }
@@ -435,11 +470,11 @@ function LayerContextMenu({
   y,
   isHidden,
   isDuplicate,
-  canSplit,
+  isLocked,
   onClose,
   onDuplicateObject,
   onSplit,
-  onResetObject,
+  onToggleLock,
   onBringToFront,
   onSendToBack,
   onFlipHorizontal,
@@ -452,11 +487,11 @@ function LayerContextMenu({
   y: number
   isHidden: boolean
   isDuplicate: boolean
-  canSplit: boolean
+  isLocked: boolean
   onClose: () => void
   onDuplicateObject: () => void
   onSplit: () => void
-  onResetObject: () => void
+  onToggleLock: () => void
   onBringToFront: () => void
   onSendToBack: () => void
   onFlipHorizontal: () => void
@@ -498,17 +533,22 @@ function LayerContextMenu({
         <>
           <MenuItem label="Copy layer" shortcut="⌘C" onClick={act()} />
           <MenuItem label="Duplicate layer" shortcut="⌘D" onClick={act(onDuplicateObject)} />
+          <MenuItem label={isLocked ? 'Unlock layer' : 'Lock layer'} onClick={act(onToggleLock)} />
           <MenuDivider />
-          {/* Splitting an already-split layer isn't supported in this prototype, though it will be eventually */}
-          <MenuItem label="Split into layers" subtext="Takes a few minutes" icon={<LayersIcon />} onClick={act(canSplit ? onSplit : undefined)} />
-          <MenuDivider />
-          <MenuItem label="Reset layer" onClick={act(onResetObject)} />
+          {/* Only the pre-split original-image layer actually splits; on an already-split layer this just
+              replays the loading animation on that one layer for a few seconds, as a stand-in for
+              "split this piece further" (not implemented in this prototype). */}
+          <MenuItem label="Split into layers" subtext="Takes a few minutes" icon={<LayersIcon />} onClick={act(onSplit)} />
           <MenuDivider />
           <MenuItem label="Bring to front" icon={<BringToFrontIcon />} onClick={act(onBringToFront)} />
           <MenuItem label="Send to back" icon={<SendToBackIcon />} onClick={act(onSendToBack)} />
           <MenuDivider />
           <MenuItem label="Flip horizontal" icon={<FlipHorizontalIcon />} onClick={act(onFlipHorizontal)} />
           <MenuItem label="Flip vertical" icon={<FlipVerticalIcon />} onClick={act(onFlipVertical)} />
+          <MenuDivider />
+          <MenuItem label="Add to product asset" icon={<AddToProductAssetIcon />} onClick={act()} />
+          <MenuDivider />
+          <MenuItem label="Insert new image" icon={<InsertNewImageIcon />} onClick={act()} />
           <MenuDivider />
           {isDuplicate ? (
             <MenuItem label="Delete layer" icon={<TrashIcon />} onClick={act(onDeleteObject)} />
@@ -522,9 +562,105 @@ function LayerContextMenu({
   )
 }
 
+// A single scene layer, extracted from the layers.map() below for readability.
+function SceneLayer({
+  layer,
+  isSelected,
+  isFrozen,
+  isLoadingLayer,
+  justSplit,
+  onLayerDown,
+  openContextMenu,
+}: {
+  layer: Layer
+  isSelected: boolean
+  isFrozen: boolean
+  isLoadingLayer: boolean
+  justSplit: boolean
+  onLayerDown: (layerId: string, e: React.PointerEvent) => void
+  openContextMenu: (layerId: string, e: React.MouseEvent) => void
+}) {
+  const glimmerStyle = { animationDuration: '2.2s' }
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: layer.cx - layer.w / 2,
+        top: layer.cy - layer.h / 2,
+        width: layer.w,
+        height: layer.h,
+        transform: `rotate(${layer.rot}deg)`,
+        transformOrigin: 'center',
+        cursor: isFrozen || layer.locked ? 'default' : 'grab',
+        touchAction: 'none',
+        userSelect: 'none',
+        overflow: 'hidden',
+      }}
+      onPointerDown={(e) => !isFrozen && !layer.locked && onLayerDown(layer.id, e)}
+      onContextMenu={(e) => {
+        if (isFrozen) { e.preventDefault(); return }
+        openContextMenu(layer.id, e)
+      }}
+    >
+      <img
+        src={layer.src}
+        alt={layer.id}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'contain',
+          pointerEvents: 'none',
+          display: 'block',
+          transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
+        }}
+        draggable={false}
+      />
+      {/* Glimmer sweep — only while this layer is actively splitting. Masked to the layer's own
+          alpha shape (when it has real transparency) so a cutout's transparent margin doesn't
+          fill in with white; the sweep itself lives inside the mask so only IT moves, not the mask. */}
+      {isLoadingLayer && (
+        OPAQUE_LAYER_IDS.has(layer.originalId) ? (
+          <div className="layer-glimmer-sweep" style={glimmerStyle} />
+        ) : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              overflow: 'hidden',
+              WebkitMaskImage: `url(${layer.src})`,
+              maskImage: `url(${layer.src})`,
+              WebkitMaskSize: 'contain',
+              maskSize: 'contain',
+              WebkitMaskPosition: 'center',
+              maskPosition: 'center',
+              WebkitMaskRepeat: 'no-repeat',
+              maskRepeat: 'no-repeat',
+              transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
+            } as React.CSSProperties}
+          >
+            <div className="layer-glimmer-sweep" style={glimmerStyle} />
+          </div>
+        )
+      )}
+      {/* Border — every layer flashes "selected" right after the split finishes, until the
+          user actually selects one; after that only the truly selected layer shows an outline. */}
+      {justSplit && !isSelected && (
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          boxShadow: `inset 0 0 0 1px ${UNIFORM_LAYER_COLOR}`,
+          pointerEvents: 'none',
+        }} />
+      )}
+    </div>
+  )
+}
+
 function InteractiveScene({
   sceneStage,
   justSplit,
+  splittingLayerIds,
   selectedId,
   setSelectedId,
   layers,
@@ -534,6 +670,7 @@ function InteractiveScene({
 }: {
   sceneStage: 'original' | 'loading' | 'result'
   justSplit: boolean
+  splittingLayerIds: Set<string>
   selectedId: string | null
   setSelectedId: (id: string | null) => void
   layers: Layer[]
@@ -551,13 +688,13 @@ function InteractiveScene({
   }, [])
 
   const startDrag = useCallback((handle: HandleType, layerId: string, e: React.PointerEvent) => {
-    if (sceneStage === 'loading') return // frozen while the split is in progress
+    if (sceneStage === 'loading' || splittingLayerIds.has(layerId)) return // frozen while (fake-)splitting
     e.preventDefault()
     e.stopPropagation()
     closeContextMenu()
     const layer = layers.find((l) => l.id === layerId)!
     setSelectedId(layerId)
-    if (layer.deleted) return // hidden layers can't be moved, resized, or rotated
+    if (layer.deleted || layer.locked) return // hidden/locked layers can't be moved, resized, or rotated
 
     const offset = getSceneOffset()
     const px = e.clientX - offset.x
@@ -587,7 +724,7 @@ function InteractiveScene({
 
     ;(e.target as Element).setPointerCapture(e.pointerId)
     setIsDragging(true)
-  }, [sceneStage, layers, getSceneOffset, closeContextMenu, setSelectedId])
+  }, [sceneStage, splittingLayerIds, layers, getSceneOffset, closeContextMenu, setSelectedId])
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
@@ -622,7 +759,8 @@ function InteractiveScene({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { closeContextMenu(); return }
-      if (sceneStage === 'loading') return // frozen while the split is in progress
+      if (sceneStage === 'loading' || splittingLayerIds.has(selectedId)) return // frozen while (fake-)splitting
+      if (layers.find((l) => l.id === selectedId)?.locked) return
       const delta = ARROW_DELTAS[e.key]
       if (!delta) return
       e.preventDefault()
@@ -632,7 +770,7 @@ function InteractiveScene({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectedId, closeContextMenu, sceneStage])
+  }, [selectedId, closeContextMenu, sceneStage, splittingLayerIds, layers])
 
   const selectedLayer = layers.find((l) => l.id === selectedId)
 
@@ -652,64 +790,27 @@ function InteractiveScene({
             every piece (including the background) once it's been split, is a movable/resizable layer */}
         {layers.map((layer) => {
           if (layer.deleted) return null // hidden layers are gone from the canvas entirely
-          const isSelected = layer.id === selectedId
-          const isLoadingLayer = sceneStage === 'loading' && layer.id === 'original-image'
+          const isFrozen = sceneStage === 'loading' || splittingLayerIds.has(layer.id)
+          const isLoadingLayer = (sceneStage === 'loading' && layer.id === 'original-image') || splittingLayerIds.has(layer.id)
           return (
-            <div
+            <SceneLayer
               key={layer.id}
-              style={{
-                position: 'absolute',
-                left: layer.cx - layer.w / 2,
-                top: layer.cy - layer.h / 2,
-                width: layer.w,
-                height: layer.h,
-                transform: `rotate(${layer.rot}deg)`,
-                transformOrigin: 'center',
-                cursor: sceneStage === 'loading' ? 'default' : 'grab',
-                touchAction: 'none',
-                userSelect: 'none',
-                overflow: 'hidden',
-              }}
-              onPointerDown={(e) => sceneStage !== 'loading' && onLayerDown(layer.id, e)}
-              onContextMenu={(e) => {
-                if (sceneStage === 'loading') { e.preventDefault(); return }
-                openContextMenu(layer.id, e)
-              }}
-            >
-              <img
-                src={layer.src}
-                alt={layer.id}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  pointerEvents: 'none',
-                  display: 'block',
-                  transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-                }}
-                draggable={false}
-              />
-              {/* Glimmer sweep — only while this layer is actively splitting */}
-              {isLoadingLayer && <div className="layer-glimmer-sweep" style={{ animationDuration: '1.8s' }} />}
-              {/* Border — every layer flashes "selected" right after the split finishes, until the
-                  user actually selects one; after that only the truly selected layer shows an outline. */}
-              {justSplit && !isSelected && (
-                <div style={{
-                  position: 'absolute',
-                  inset: 0,
-                  boxShadow: `inset 0 0 0 1px ${UNIFORM_LAYER_COLOR}`,
-                  pointerEvents: 'none',
-                }} />
-              )}
-            </div>
+              layer={layer}
+              isSelected={layer.id === selectedId}
+              isFrozen={isFrozen}
+              isLoadingLayer={isLoadingLayer}
+              justSplit={justSplit}
+              onLayerDown={onLayerDown}
+              openContextMenu={openContextMenu}
+            />
           )
         })}
       </div>
 
-      {/* Bounding box SVG overlay for selected layer — hidden layers can't be moved/resized/rotated, so no handles.
-          None while splitting, either: the layer is frozen until the split finishes. Rendered outside the crop
-          mask above so its handles stay clickable even past the frame's edge. */}
-      {selectedLayer && !selectedLayer.deleted && sceneStage !== 'loading' && (
+      {/* Bounding box SVG overlay for selected layer — hidden/locked layers can't be moved/resized/rotated,
+          so no handles. None while splitting, either: the layer is frozen until the split finishes.
+          Rendered outside the crop mask above so its handles stay clickable even past the frame's edge. */}
+      {selectedLayer && !selectedLayer.deleted && !selectedLayer.locked && sceneStage !== 'loading' && !splittingLayerIds.has(selectedLayer.id) && (
         <BoundingBoxOverlay
           layer={selectedLayer}
           onHandleDown={(handle, e) => onHandleDown(selectedLayer.id, handle, e)}
@@ -1180,6 +1281,7 @@ function MainCanvas({
   selectLayer,
   justSplit,
   setJustSplit,
+  splittingLayerIds,
   layers,
   setLayers,
   openContextMenu,
@@ -1192,6 +1294,7 @@ function MainCanvas({
   selectLayer: (id: string | null) => void
   justSplit: boolean
   setJustSplit: (value: boolean) => void
+  splittingLayerIds: Set<string>
   layers: Layer[]
   setLayers: React.Dispatch<React.SetStateAction<Layer[]>>
   openContextMenu: (layerId: string, e: React.MouseEvent) => void
@@ -1243,6 +1346,7 @@ function MainCanvas({
             <InteractiveScene
               sceneStage={sceneStage}
               justSplit={justSplit}
+              splittingLayerIds={splittingLayerIds}
               selectedId={selectedId}
               setSelectedId={selectLayer}
               layers={layers}
@@ -1297,6 +1401,10 @@ export default function App() {
   const [sceneStage, setSceneStage] = useState<'original' | 'loading' | 'result'>('original')
   // Right after the split finishes, every layer flashes "selected" until the user actually picks one.
   const [justSplit, setJustSplit] = useState(false)
+  // Already-split layers the user re-triggered "Split into layers" on — each replays the loading
+  // animation on just that one layer for 5s without actually re-splitting anything. Multiple layers
+  // can be mid-animation at once, each tracked independently, so splitting one never interrupts another.
+  const [splittingLayerIds, setSplittingLayerIds] = useState<Set<string>>(new Set())
   const duplicateCounterRef = useRef(0)
 
   // Any deliberate selection (click, right-click, duplicate, ...) ends the post-split "all selected" flash.
@@ -1314,25 +1422,24 @@ export default function App() {
 
   const closeContextMenu = useCallback(() => setContextMenu(null), [])
 
+  const onSplitLayer = useCallback((layerId: string) => {
+    if (layerId === 'original-image') {
+      setSceneStage('loading')
+      return
+    }
+    setSplittingLayerIds((prev) => new Set(prev).add(layerId))
+    setTimeout(() => {
+      setSplittingLayerIds((prev) => {
+        const next = new Set(prev)
+        next.delete(layerId)
+        return next
+      })
+    }, 5000)
+  }, [])
+
   const resetLayerFields = useCallback((layerId: string, fields: Partial<Layer>) => {
     setLayers((prev) => prev.map((l) => (l.id === layerId ? { ...l, ...fields } : l)))
   }, [])
-
-  const onResetObject = useCallback((layerId: string) => {
-    const layer = layers.find((l) => l.id === layerId)
-    if (!layer) return
-    const original = ORIGINAL_LAYERS_BY_ID[layer.originalId]
-    resetLayerFields(layerId, {
-      cx: original.cx,
-      cy: original.cy,
-      w: original.w,
-      h: original.h,
-      rot: original.rot,
-      flipX: original.flipX,
-      flipY: original.flipY,
-      deleted: false,
-    })
-  }, [resetLayerFields, layers])
 
   const onBringToFront = useCallback((layerId: string) => {
     setLayers((prev) => {
@@ -1378,6 +1485,10 @@ export default function App() {
     resetLayerFields(layerId, { deleted: false })
   }, [resetLayerFields])
 
+  const onToggleLock = useCallback((layerId: string) => {
+    setLayers((prev) => prev.map((l) => (l.id === layerId ? { ...l, locked: !l.locked } : l)))
+  }, [])
+
   const onDuplicateObject = useCallback((layerId: string) => {
     const source = layers.find((l) => l.id === layerId)
     if (!source) return
@@ -1411,6 +1522,7 @@ export default function App() {
           selectLayer={selectLayer}
           justSplit={justSplit}
           setJustSplit={setJustSplit}
+          splittingLayerIds={splittingLayerIds}
           layers={layers}
           setLayers={setLayers}
           openContextMenu={openContextMenu}
@@ -1429,15 +1541,15 @@ export default function App() {
           x={contextMenu.x}
           y={contextMenu.y}
           isHidden={layers.find((l) => l.id === contextMenu.layerId)?.deleted ?? false}
+          isLocked={layers.find((l) => l.id === contextMenu.layerId)?.locked ?? false}
           isDuplicate={(() => {
             const layer = layers.find((l) => l.id === contextMenu.layerId)
             return layer ? layer.id !== layer.originalId : false
           })()}
-          canSplit={contextMenu.layerId === 'original-image'}
           onClose={closeContextMenu}
           onDuplicateObject={() => onDuplicateObject(contextMenu.layerId)}
-          onSplit={() => setSceneStage('loading')}
-          onResetObject={() => onResetObject(contextMenu.layerId)}
+          onSplit={() => onSplitLayer(contextMenu.layerId)}
+          onToggleLock={() => onToggleLock(contextMenu.layerId)}
           onBringToFront={() => onBringToFront(contextMenu.layerId)}
           onSendToBack={() => onSendToBack(contextMenu.layerId)}
           onFlipHorizontal={() => onFlipHorizontal(contextMenu.layerId)}
